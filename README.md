@@ -1,10 +1,12 @@
 # Delulu or Deadline
 
-A practice project for turning free-form notes into structured tasks with Pydantic and an LLM.
+Turn a messy note into a numbered list of tasks and deadlines. The `delulu` CLI asks a language model to pick out concrete commitments and skip vague wishes.
+
+**Privacy** — The CLI sends your note to Groq for processing. Leave out anything you don’t want to share with that service.
 
 ## Setup
 
-Use Python 3.11+ and uv. From the project root, run
+Install Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). From the project root, run
 
 ```sh
 uv sync
@@ -12,18 +14,43 @@ cp -n .env.example .env
 source .venv/bin/activate
 ```
 
-The CLI currently reports the character count. It does not save your input or send it to an API.
+Add your [Groq API key](https://console.groq.com/keys) to `.env` and keep the model from `.env.example`.
 
-```sh
-delulu --help
-delulu "Email Sam tomorrow and maybe buy milk"
-printf 'Call the vet\nPick up groceries' | delulu -
+```dotenv
+GROQ_API_KEY=your_api_key_here
+GROQ_MODEL=openai/gpt-oss-120b
 ```
 
-Set `GROQ_API_KEY` in the local `.env` file and keep `GROQ_MODEL=openai/gpt-oss-120b`. Existing shell values take precedence.
+Run the CLI from the project root so it can find `.env`. Variables already set in your shell take precedence. Keep your API key private.
 
-## First exercise
+## Usage
 
-Start in `src/delulu_or_deadline/models.py`. Compare “Email Sam tomorrow” with “Email Sam”. Sketch both expected outputs on paper. What information is always present? What should happen when timing is missing?
+Pass a note as a single quoted argument.
 
-Write just the single-task Pydantic model and try constructing both examples locally. Leave the response model, prompt, API, validation rules and error handling for later.
+```sh
+delulu "Submit my assignment tomorrow, buy groceries and maybe become a millionaire someday."
+```
+
+Example output
+
+```text
+1. Submit assignment
+    Deadline: tomorrow
+2. Buy groceries
+    Deadline: None
+```
+
+The prompt asks the model to preserve relative deadlines like “tomorrow” and “next Monday” as written. The CLI prints `None` when a task has no deadline. If the model finds no actionable tasks, the CLI prints a short message instead of a list.
+
+For multiline notes, use `-` to read from standard input.
+
+```sh
+printf 'Call the vet next Monday\nPick up groceries\n' | delulu -
+delulu - < notes.txt
+```
+
+Run `delulu --help` to see the available arguments.
+
+## How it works
+
+[cli.py](src/delulu_or_deadline/cli.py) rejects blank input and passes the note to [extraction.py](src/delulu_or_deadline/extraction.py). The extractor uses the OpenAI Python SDK to call Groq’s OpenAI-compatible API. Pydantic validates the response against the [TaskExtraction schema](src/delulu_or_deadline/models.py), which contains a list of tasks, each with a required title and an optional deadline.
